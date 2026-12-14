@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title th:text="${task.id != null ? 'Edit Backup' : 'Add Backup Task'}">Add Backup Task</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+
+<div class="container mt-5">
+    <div class="card shadow mx-auto" style="max-width: 600px;">
+			<div class="card-header bg-primary text-white d-flex align-items-center justify-content-between py-3">
+			    <h4 class="mb-0" th:text="${task.id != null ? 'Update Backup: ' + task.backupName : 'Register New Backup'}"></h4>
+			
+			    <a th:href="@{/}" class="btn btn-light btn-sm shadow-sm">
+			        &larr; Back to Dashboard
+			    </a>
+			</div>
+        <div class="card-body">
+           <form th:action="@{/save-backup}" th:object="${task}" method="post" onsubmit="return validateForm()">
+                <input type="hidden" th:field="*{id}" />
+
+                <div class="mb-3">
+                    <label class="form-label">Application Name*</label>
+                    <input type="text" th:field="*{backupName}" class="form-control" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Server IP*</label>
+                    <input type="text" th:field="*{serverIp}" class="form-control" placeholder="192.x.x.x" required>
+                </div>
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Schedule*</label>
+                        <select th:field="*{scheduleType}" class="form-select" id="scheduleSelect" required>
+                            <option value="DAILY">DAILY</option>
+                            <option value="MONTHLY">MONTHLY</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Target Time*</label>
+                        <input type="time" th:field="*{targetTime}" class="form-control" required>
+                    </div>
+                </div>
+                
+                <div class="mb-3" id="dayOfMonthContainer">
+                    <label class="form-label">Day of Month (For Monthly Backups)</label>
+                    <input type="number" th:field="*{dayOfMonth}" class="form-control" min="1" max="31" placeholder="e.g., 1 or 5">
+                    <small class="text-muted">Ignored for Daily backups.</small>
+                </div>
+
+                <div class="mb-3 form-check" id="skipWeekendsContainer" style="display:none;">
+                    <input type="checkbox" th:field="*{skipWeekends}" class="form-check-input" id="skipWeekends">
+                    <label class="form-check-label" for="skipWeekends">Skip Weekends (Sat/Sun) - Treat as Success</label>
+                    <small class="text-muted d-block">When enabled, weekend days will be marked as Success even if backup file is not found.</small>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Directory Path*</label>
+                    <input type="text" th:field="*{directoryPath}" class="form-control" placeholder="/home/user/backups/" required>
+                </div>
+                <div class="row">
+				    <div class="col-md-6 mb-3">
+				        <label class="form-label">Actual Server IP</label>
+				        <input type="text" th:field="*{actualServerIp}" class="form-control" placeholder="Source IP">
+				    </div>
+				    <div class="col-md-6 mb-3">
+				        <label class="form-label">Server Cron Time</label>
+				        <input type="text" th:field="*{cronTime}" class="form-control" placeholder="e.g. 0 1 * * *">
+				    </div>
+				</div>
+                <div class="mb-3">
+			    <label class="form-label">Monitoring Start Date</label>
+			    <input type="date" th:field="*{startDate}" class="form-control" id="monitoringStartDate" required>
+			    <small class="text-muted">History will be monitored starting from this date onwards.</small>
+				</div>
+				<div class="mb-3">
+				    <label class="form-label fw-bold">File Name Pattern*</label>
+				    <input type="text" th:field="*{fileNamePattern}" class="form-control" 
+				           placeholder="e.g. backup-{yyyy-MM-dd}.tar.gz" required>
+				    
+				    <div class="form-text mt-2 bg-light p-2 border rounded">
+				        <div class="fw-bold text-dark mb-1">💡 Pattern Instructions:</div>
+				        <ul class="list-unstyled mb-0 small text-muted">
+				            <li class="mb-1">
+				                <i class="bi bi-check2-circle text-success"></i> 
+				                <strong>Standard:</strong> <code>{yyyy-MM-dd}</code> &rarr; 2026-04-20
+				            </li>
+				            <li class="mb-1">
+				                <i class="bi bi-check2-circle text-success"></i> 
+				                <strong>Compact:</strong> <code>{yyyyMMdd}</code> &rarr; 20260420
+				            </li>
+				            <li>
+				                <i class="bi bi-info-circle text-primary"></i> 
+				                <strong>Wildcards:</strong> Use <code>*</code> for variable parts. <br>
+				                <span class="ms-3">Example: <code>prod-dump-{yyyyMMdd}-*.dmp.bz2</code></span>
+				            </li>
+				        </ul>
+				    </div>
+				</div>
+                <div class="d-grid gap-2">
+                    <button type="submit" class="btn btn-success">Save & Update Monitoring</button>
+                    
+                    <button th:if="${task.id != null}" type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteModal">
+                        Delete This Task
+                    </button>
+                    
+                    <a th:href="@{/}" class="btn btn-link text-secondary">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="deleteModal" tabindex="-1" aria-hidden="true" th:if="${task.id != null}">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Confirm Deletion</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                Are you sure you want to delete <strong>[[${task.backupName}]]</strong>? This will permanently remove all historical health data.
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <form th:action="@{/delete/{id}(id=${task.id})}" method="post">
+                    <button type="submit" class="btn btn-danger">Yes, Delete Permanently</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    const scheduleSelect = document.getElementById('scheduleSelect');
+    const dayContainer = document.getElementById('dayOfMonthContainer');
+    const skipWeekendsContainer = document.getElementById('skipWeekendsContainer');
+    const dateInput = document.getElementById('monitoringStartDate');
+    const helpText = dateInput.nextElementSibling; // The <small> tag
+
+    function updateFormLogic() {
+        const today = new Date();
+        const schedule = scheduleSelect.value;
+
+        // 1. Toggle Day of Month visibility
+        dayContainer.style.display = schedule === 'MONTHLY' ? 'block' : 'none';
+
+        // 2. Toggle Skip Weekends visibility (only for DAILY)
+        skipWeekendsContainer.style.display = schedule === 'DAILY' ? 'block' : 'none';
+
+        const formatDate = (d) => d.toISOString().split('T')[0];
+        dateInput.max = formatDate(today);
+        dateInput.removeAttribute('min');
+    }
+    function validateForm() {
+        const pattern = document.getElementById('fileNamePattern').value;
+        const ip = document.getElementById('serverIp').value;
+        
+        // 1. IP Address Regex
+        const ipRegex = /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/;
+        if (!ipRegex.test(ip)) {
+            alert("Please enter a valid IP address (e.g., 192.168.1.10).");
+            return false;
+        }
+
+        // 2. Pattern check: Ensure it contains at least one recognized date placeholder
+        if (!pattern.includes('{yyyy-MM-dd}') && !pattern.includes('{yyyyMMdd}')) {
+            const proceed = confirm("Warning: Your File Name Pattern doesn't contain a date placeholder like {yyyy-MM-dd}. The system might not find unique files daily. Proceed anyway?");
+            if (!proceed) return false;
+        }
+
+        return true;
+    }
+    // Listen for changes
+    scheduleSelect.addEventListener('change', updateFormLogic);
+
+    // Run on page load
+    document.addEventListener('DOMContentLoaded', function() {
+        // Set default value only if it's a new registration (id is empty)
+        const taskId = [[${task.id != null ? task.id : 'null'}]];
+        if (taskId === 'null' && !dateInput.value) {
+            dateInput.value = new Date().toISOString().split('T')[0];
+        }
+        updateFormLogic();
+    });
+</script>
+</body>
+</html>

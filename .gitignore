@@ -1,0 +1,11 @@
+target/
+.env
+*.log
+*.pem
+*.key
+*.xlsx
+application-local.properties
+.idea/
+*.iml
+.vscode/
+.svn/

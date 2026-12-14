@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Backup History Details</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <style>
+        .grid-square { aspect-ratio: 1/1; width: 100%; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 0.85rem; font-weight: bold; cursor: pointer; transition: all 0.2s ease; border: 1px solid #dee2e6; background-color: #f8f9fa; color: #495057; }
+        .grid-square.active {border: 2px solid #000 !important;transform: scale(1.05);z-index: 5;}
+        .day-success { background-color: #198754 !important; color: white !important; }
+        .day-failed { background-color: #dc3545 !important; color: white !important; }
+        .day-unreachable { background-color: #d47414 !important; color: white !important; }
+        .day-mismatch { background-color: #ff8c00 !important; color: white !important; }
+        .badge-unreachable { background-color: #d47414 !important; color: white !important; }
+        .badge-mismatch { background-color: #ff8c00 !important; color: white !important; }
+        
+        .specs-card { background-color: #ffffff; border: 1px solid #dee2e6; border-radius: 12px; padding: 24px; height: 100%; }
+        .spec-label { font-size: 0.7rem; font-weight: 800; color: #adb5bd; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 2px; }
+        .spec-value { font-weight: 600; color: #212529; margin-bottom: 16px; word-break: break-all; }
+        .spec-divider { border-top: 1px solid #f1f3f5; margin: 10px 0; }
+        .calendar-container { max-width: 380px; padding: 20px; background: white; border-radius: 12px; border: 1px solid #dee2e6; }
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+        .calendar-day-header { font-size: 0.7rem; font-weight: 800; color: #adb5bd; text-transform: uppercase; text-align: center; padding-bottom: 5px; }
+        .square-monthly { width: 120px; height: 45px; color: white; }
+        .month-nav-btn { cursor: pointer; padding: 5px 10px; border-radius: 4px; transition: background 0.2s; background-color: rgb(223,223,223) ;  border: 1px solid black;}
+        .month-nav-btn:hover { background-color: rgb(94, 92, 100) ; }
+    </style>
+</head>
+<body class="bg-light">
+<div class="container py-5">
+    <div class="mb-4 d-flex justify-content-between align-items-center">
+        <div>
+            <a th:href="@{/}" class="btn btn-outline-secondary btn-sm shadow-sm">&larr; Dashboard</a>
+        </div>
+        <div class="btn-group shadow-sm">
+            <button class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#exportModal">📤 Export Report</button>
+            <a th:href="@{/details/{id}/sync(id=${task.id}, startDate=${startDate}, endDate=${endDate})}" class="btn btn-primary btn-sm">🔄 Sync Now</a>
+            <a th:href="@{/edit/{id}(id=${task.id})}" class="btn btn-outline-secondary btn-sm">⚙️ Edit</a>
+        </div>
+    </div>
+	
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white py-3">
+            <h4 class="mb-0 text-dark" th:text="${task.backupName + ' - History Profile'}"></h4>
+        </div>
+        
+        <div class="card-body">
+            <div class="row g-4 d-flex align-items-stretch">
+                <div class="col-lg-5 col-md-6">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div class="d-flex align-items-center gap-2">
+                            <i id="prevMonthBtn" class="bi bi-chevron-left month-nav-btn" onclick="changeMonth(-1)"></i>
+                            <span class="fw-bold small" id="monthDisplay">Month Year</span>
+                            <i id="nextMonthBtn" class="bi bi-chevron-right month-nav-btn" onclick="changeMonth(1)"></i>
+                        </div>
+                    </div>
+
+                    <div th:if="${task.scheduleType == 'DAILY'}">
+                        <div class="calendar-container shadow-sm">
+                            <div class="calendar-grid" id="rollingGrid"></div>
+                        </div>
+                    </div>
+                    <div th:if="${task.scheduleType == 'MONTHLY'}">
+					    <div class="d-flex flex-column gap-2 overflow-auto shadow-sm p-3 bg-white border rounded" style="max-height: 380px;">
+					        <div th:each="h : ${history}" 
+					             th:class="'grid-square square-monthly ' + (${h.status == 'SUCCESS' ? 'day-success' : (h.status == 'DATA_MISMATCH' ? 'day-mismatch' : (h.status == 'UNREACHABLE' ? 'day-unreachable' : 'day-failed'))})"
+					             th:attr="data-date=${h.executionDate}" onclick="toggleFilter(this)">
+					             <span th:text="${#temporals.format(h.executionDate, 'MMM-yyyy')}"></span>
+					        </div>
+					    </div>
+					</div>
+                </div>
+
+                <div class="col-lg-7 col-md-6">
+                    <div class="specs-card shadow-sm d-flex flex-column justify-content-center">
+                        <div class="row">
+                            <div class="col-6"><div class="spec-label">Target Server IP</div><div class="spec-value text-primary" th:text="${task.serverIp}"></div></div>
+                            <div class="col-6"><div class="spec-label">Actual Source IP</div><div class="spec-value" th:text="${task.actualServerIp ?: 'N/A'}"></div></div>
+                            <div class="spec-divider"></div>
+                            <div class="col-12"><div class="spec-label">Backup Location (Path)</div><div class="spec-value" th:text="${task.directoryPath}"></div></div>
+                            <div class="spec-divider"></div>
+                            <div class="col-6"><div class="spec-label">Cron Time (Server)</div><div class="spec-value text-danger" th:text="${task.cronTime ?: 'Not Set'}"></div></div>
+                            <div class="col-6"><div class="spec-label">Monitoring Target</div><div class="spec-value" th:text="${task.targetTime}"></div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <h6 class="text-muted small fw-bold mt-5 mb-3">DETAILED LOGS</h6>
+            <table class="table table-hover align-middle border-top shadow-sm" id="history-table">
+                <thead class="table-light">
+                    <tr>
+                        <th>Date</th>
+                        <th>File Expected</th>
+                        <th>Size</th>
+                        <th>Status</th>
+                        <th class="text-center">Action</th>
+                        <th>Verified At</th>
+                    </tr>
+                </thead>
+				<tbody id="history-table-body">
+    <tr th:each="h : ${history}" 
+        th:if="${h != null}" 
+        th:attr="data-date=${h.executionDate}">
+        
+        <td class="fw-bold text-dark" th:text="${h.executionDate}"></td>
+        <td>
+            <small class="text-muted" 
+                   th:text="${task.fileNamePattern.replace('{yyyy-MM-dd}', h.executionDate.toString()).replace('{yyyyMMdd}', h.executionDate.toString().replace('-', ''))}">
+            </small>
+        </td>
+        <td th:text="${h.formattedSize}"></td>
+        <td>
+            <span th:class="'badge ' + (${h.status == 'SUCCESS' ? 'bg-success' : (h.status == 'UNREACHABLE' ? 'badge-unreachable' : (h.status =='FAILED'?'bg-danger':'badge-mismatch'))})" 
+                  th:text="${h.status == 'DATA_MISMATCH' ? 'SIZE MISMATCH' : h.status}"></span>
+        </td>
+        <td class="text-center">
+            <button th:if="${!h.overridden && h.status != 'SUCCESS'}" 
+                    class="btn btn-sm btn-outline-warning" 
+                    th:onclick="'openValidateModal(' + ${h.id} + ')'">
+                Validate
+            </button>
+            
+            <div th:if="${h.overridden}" class="d-flex flex-column align-items-center">
+                <span class="text-success small fw-bold mb-0" 
+                      th:title="${h.message}" 
+                      style="cursor: help;">
+                    <i class="bi bi-patch-check-fill"></i> 
+                    <span th:text="${h.message != null ? #strings.abbreviate(h.message, 25) : 'Manual'}"></span>
+                </span>
+                
+                <button class="btn btn-xs btn-link text-danger p-0" 
+                        style="font-size: 0.7rem;"
+                        th:onclick="'handleToggle(' + ${h.id} + ', \'reset\')'">
+                    (Reset)
+                </button>
+            </div>
+            </td>
+        <td class="text-muted small">
+            <span th:if="${h.checkedAt != null}" th:text="${#temporals.format(h.checkedAt, 'yyyy-MM-dd HH:mm')}"></span>
+            <span th:if="${h.checkedAt == null}">Not Checked</span>
+        </td>
+    </tr>
+</tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="exportModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form th:action="@{/reports/download/{id}(id=${task.id})}" method="post" class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Generate Excel Report</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row">
+                    <div class="col-6">
+                        <label class="form-label">From Date</label>
+                        <input type="date" name="startDate" id="reportFromDate" class="form-control" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">To Date</label>
+                        <input type="date" name="endDate" id="reportToDate" class="form-control" required>
+                    </div>
+                </div>
+                <div class="mt-2">
+                    <small class="text-muted" id="reportPeriodHint"></small>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="submit" class="btn btn-success w-100">Download .xlsx</button>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="modal fade" id="validateModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title">Manual Validation</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-center">
+                <input type="hidden" id="pendingHistoryId">
+                
+                <div class="mb-3 text-start">
+                    <label class="form-label small fw-bold">Remarks / Reason (optional)</label>
+                    <textarea id="manualRemarks" class="form-control form-control-sm" rows="2" placeholder="e.g., Verified on server manually"></textarea>
+                </div>
+
+                <p class="small text-muted">Select the status to force:</p>
+                <div class="d-grid gap-2">
+                    <button type="button" class="btn btn-success" onclick="submitOverride('SUCCESS', this)">Force SUCCESS</button>
+                    <button type="button" class="btn btn-danger" onclick="submitOverride('FAILED', this)">Force FAILED</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script th:inline="javascript">
+    const historyData = /*[[${history}]]*/ [];
+    const scheduleType = /*[[${task.scheduleType}]]*/ 'DAILY';
+    const contextPath = /*[[@{/}]]*/ '';
+    const currentStartStr = /*[[${startDate}]]*/ '';
+    const currentEndStr = /*[[${endDate}]]*/ '';
+    const taskStartDateStr = /*[[${task.startDate}]]*/ '';
+
+    function buildRollingGrid() {
+        const grid = document.getElementById('rollingGrid');
+
+        // Safely parse yyyy-MM-dd to avoid timezone shifts
+        const parseDate = (str) => { if(!str) return new Date(); const p = str.split('-'); return new Date(p[0], p[1]-1, p[2]); };
+        
+        const startDate = parseDate(currentStartStr);
+        const endDate = parseDate(currentEndStr);
+        
+        // Update Month Label
+        const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        if (scheduleType === 'MONTHLY') {
+            document.getElementById('monthDisplay').innerText = 
+                `${monthNames[startDate.getMonth()]} ${startDate.getFullYear()} - ${monthNames[endDate.getMonth()]} ${endDate.getFullYear()}`;
+        } else {
+            document.getElementById('monthDisplay').innerText = `${monthNames[startDate.getMonth()]} ${startDate.getFullYear()}`;
+        }
+
+        // Update Navigation Button Visibility
+        const today = new Date();
+        const todayMonthBoundary = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+        const taskStart = parseDate(taskStartDateStr);
+        const taskStartMonthBoundary = new Date(taskStart.getFullYear(), taskStart.getMonth(), 1);
+        
+        // Hide next button if we are showing current month/block
+        if (endDate >= todayMonthBoundary) {
+            document.getElementById('nextMonthBtn').style.visibility = 'hidden';
+        }
+        
+        // Hide prev button ONLY if the day before the current start date is before the task's start month
+        const dayBeforeStart = new Date(startDate.getFullYear(), startDate.getMonth(), 0);
+        if (dayBeforeStart < taskStartMonthBoundary) {
+            document.getElementById('prevMonthBtn').style.visibility = 'hidden';
+        }
+
+        if (scheduleType !== 'DAILY' || !grid) return;
+        grid.innerHTML = '';
+
+        const headers = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        headers.forEach(day => {
+            const div = document.createElement('div');
+            div.className = 'calendar-day-header';
+            div.innerText = day;
+            grid.appendChild(div);
+        });
+
+        // Add padding for the first week
+        const firstDayIndex = startDate.getDay();
+        for (let i = 0; i < firstDayIndex; i++) {
+            const pad = document.createElement('div');
+            pad.style.visibility = 'hidden';
+            grid.appendChild(pad);
+        }
+
+        // Build squares for the full month
+        const totalDays = endDate.getDate();
+        for (let i = 0; i < totalDays; i++) {
+            const d = new Date(startDate);
+            d.setDate(startDate.getDate() + i);
+            
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const dayNum = String(d.getDate()).padStart(2, '0');
+            const key = `${y}-${m}-${dayNum}`;
+
+            const box = document.createElement('div');
+            box.className = 'grid-square';
+            box.innerText = d.getDate();
+            box.setAttribute('data-date', key);
+            box.onclick = function() { toggleFilter(this); };
+
+         // Find record using string comparison
+            const record = historyData.find(h => {
+                // ADD THIS CHECK: Skip if h is null or h.executionDate is missing
+                if (!h || !h.executionDate) return false;
+
+                let dbDate = h.executionDate;
+                let formattedDbDate = (typeof dbDate === 'object') 
+                    ? `${dbDate.year}-${String(dbDate.monthValue).padStart(2, '0')}-${String(dbDate.dayOfMonth).padStart(2, '0')}`
+                    : String(dbDate);
+                return formattedDbDate === key;
+            });
+
+            if (record) {
+                if (record.status === 'SUCCESS') box.classList.add('day-success');
+                else if (record.status === 'DATA_MISMATCH') box.classList.add('day-mismatch'); 
+                else if (record.status === 'UNREACHABLE') box.classList.add('day-unreachable');
+                else if (record.status === 'FAILED') box.classList.add('day-failed');
+            }
+            grid.appendChild(box);
+        }
+    }
+
+    function changeMonth(offset) {
+        const parseDate = (str) => { if(!str) return new Date(); const p = str.split('-'); return new Date(p[0], p[1]-1, p[2]); };
+        const d = parseDate(currentStartStr);
+        
+        d.setDate(1); // Ensure we are at the start of the month before shifting
+        let firstDay, lastDay;
+
+        if (scheduleType === 'MONTHLY') {
+            // Shift by 4 months per click for monthly view
+            d.setMonth(d.getMonth() + (offset * 4));
+            firstDay = new Date(d.getFullYear(), d.getMonth(), 1);
+            lastDay = new Date(d.getFullYear(), d.getMonth() + 4, 0);
+        } else {
+            d.setMonth(d.getMonth() + offset);
+            firstDay = new Date(d.getFullYear(), d.getMonth(), 1);
+            lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+        }
+
+        // Guard: Prevent Future
+        const today = new Date();
+        if (offset > 0 && firstDay > today) return;
+
+        // Guard: Prevent Past (before task start)
+        const taskStart = parseDate(taskStartDateStr);
+        const taskStartMonthBoundary = new Date(taskStart.getFullYear(), taskStart.getMonth(), 1);
+        if (offset < 0 && lastDay < taskStartMonthBoundary) return;
+        
+        const fmt = (date) => {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            const d = String(date.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        };
+        
+        const baseUrl = window.location.pathname;
+        window.location.href = `${baseUrl}?startDate=${fmt(firstDay)}&endDate=${fmt(lastDay)}`;
+    }
+
+    function toggleFilter(el) {
+        const date = el.getAttribute('data-date');
+        const rows = document.querySelectorAll('#history-table tbody tr');
+        const allSquares = document.querySelectorAll('.grid-square');
+
+        if (el.classList.contains('active')) {
+            el.classList.remove('active');
+            // If clicking off, go back to only showing past 30 days
+            location.reload(); 
+            return;
+        }
+
+        allSquares.forEach(s => s.classList.remove('active'));
+        el.classList.add('active');
+
+        // When a specific date is selected from the grid, show it even if > 30 days
+        rows.forEach(r => {
+            const rowDate = r.getAttribute('data-date');
+            // Use 'removeProperty' to override the Thymeleaf 'display:none' if you were using it, 
+            // but here we just toggle display.
+            if (rowDate && rowDate.includes(date)) {
+                r.style.setProperty('display', '', 'important');
+            } else {
+                r.style.display = 'none';
+            }
+        });
+    }
+
+    function handleOverride(id) {
+        if(confirm("Validate manually?")) {
+            const url = (contextPath + `/history/override/${id}`).replace(/\/+/g, '/');
+            fetch(url, { method: 'POST' }).then(() => location.reload());
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', buildRollingGrid);
+    
+    document.addEventListener('DOMContentLoaded', function() {
+        const fromInput = document.getElementById('reportFromDate');
+        const toInput = document.getElementById('reportToDate');
+        const hint = document.getElementById('reportPeriodHint');
+        const today = new Date();
+        
+        // --- NEW: Disable Future Dates ---
+        // Format today as YYYY-MM-DD
+        const todayStr = today.toISOString().split('T')[0];
+        fromInput.max = todayStr;
+        toInput.max = todayStr;
+
+        if (scheduleType === 'MONTHLY') {
+            // ... (Keep your Financial Year logic here) ...
+            let currentYear = today.getFullYear();
+            let startYear = (today.getMonth() >= 3) ? currentYear - 2 : currentYear - 3;
+
+            fromInput.value = `${startYear}-04-01`;
+            toInput.value = `${startYear + 1}-03-31`;
+            hint.innerText = "Default: Previous Full Financial Year (Apr - Mar)";
+
+        } else {
+            // ... (Keep your Previous Month logic here) ...
+            const firstDayPrevMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+            const lastDayPrevMonth = new Date(today.getFullYear(), today.getMonth(), 0);
+
+            const formatDate = (d) => d.toISOString().split('T')[0];
+            
+            fromInput.value = formatDate(firstDayPrevMonth);
+            toInput.value = formatDate(lastDayPrevMonth);
+            hint.innerText = "Default: Previous Full Calendar Month";
+        }
+    });
+    
+ // This function is called by the button in the table
+    function openValidateModal(id) {
+        document.getElementById('pendingHistoryId').value = id;
+        document.getElementById('manualRemarks').value = '';
+        var myModal = new bootstrap.Modal(document.getElementById('validateModal'));
+        myModal.show();
+    }
+
+    function submitOverride(status, btnElement) {
+        const id = document.getElementById('pendingHistoryId').value;
+        const remarks = document.getElementById('manualRemarks').value; 
+        
+        // Disable buttons to prevent double submission
+        const btn = btnElement;
+        btn.disabled = true;
+        const originalText = btn.innerText;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> ...';
+
+        const url = (contextPath + `/history/override/${id}?status=${status}&remarks=${encodeURIComponent(remarks)}`).replace(/\/+/g, '/');
+        fetch(url, { 
+            method: 'POST' 
+        })
+        .then(response => {
+            if (!response.ok) throw new Error('Server responded with an error');
+            location.reload();
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert("⚠️ Failed to update status. Please check your connection or try again later.");
+        })
+        .finally(() => {
+            btn.disabled = false;
+            btn.innerText = originalText;
+        });
+    }
+    function handleToggle(id, action) {
+        if (action === 'reset') {
+            if(confirm("Remove manual override and fetch original status from server?")) {
+                const url = (contextPath + `/history/override/${id}/reset`).replace(/\/+/g, '/');
+                fetch(url, { method: 'POST' })
+                .then(response => {
+                    if (!response.ok) throw new Error('Reset failed');
+                    location.reload();
+                })
+                .catch(error => {
+                    alert("❌ Error: Could not connect to the server to reset the status.");
+                });
+            }
+        }
+    }
+  
+</script>
+</body>
+</html>
